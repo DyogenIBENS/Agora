@@ -41,6 +41,9 @@ What is created (paths relative to the repository root):
       (ALL.gffToGenes.py with -gffIDAttr=protein_id -gffCoordinates=transcript
        -gffTranscript=shortest) must reproduce these files exactly.
 
+    * example/data/testdata/orthologyGroups/orthologyGroups.%s.list  per-ancestor   
+        
+
 The dataset is deterministic for a given seed (default: 20271210).
 
 Usage:
@@ -265,12 +268,15 @@ def serialize(n, fid, path=''):
                                         'Y' if n['dup'] else 'N')
 
 def write_forest(path, families, label, counter):
+    families_leaves = []
     with open(path, 'w') as fh:
         for i, f in enumerate(families):
-            root, _ = build_family(f, i, counter)
+            root, genes = build_family(f, i, counter)
             fh.write(serialize(root, i) + ';\n')
+            families_leaves.append([(g.species, g.tree_id) for g in genes])
     print('  wrote %-44s %3d trees (%s)' %
           (os.path.relpath(path), len(families), label))
+    return families_leaves
 
 # Orphan genes (in the GFF, absent from every gene tree)
 ###############################################################################
@@ -427,6 +433,40 @@ def write_reference(all_genes, out_dir):
                 fh.write('\t'.join(map(str, row)) + '\n')
         print('  wrote %-44s %4d genes' % (os.path.relpath(path), len(rows)))
 
+# Orthology groups (one file per ancestor, derived from the main forest)
+###############################################################################
+def ancestor_descendants():
+    """Map each ancestral node to the set of extant species below it."""
+    descendants = {}
+
+    def rec(node, acc):
+        if node in SPECIES:
+            acc.add(node)
+        else:
+            for c in SPECIES_TREE[node]:
+                rec(c, acc)
+    for anc in SPECIES_TREE:
+        acc = set()
+        rec(anc, acc)
+        descendants[anc] = acc
+    return descendants
+
+
+def write_orthology_groups(families_leaves, out_dir):
+    """For each ancestor, write the families of the main forest restricted to its
+    extant species (same per-ancestor format as AGORA's example/data/orthologyGroups)."""
+    descendants = ancestor_descendants()
+    for anc in sorted(SPECIES_TREE):
+        lines = []
+        for family in families_leaves:
+            tokens = sorted({tid for (sp, tid) in family if sp in descendants[anc]})
+            if tokens:
+                lines.append(' '.join(tokens))
+        path = os.path.join(out_dir, 'orthologyGroups.%s.list' % anc)
+        with open(path, 'w') as fh:
+            fh.write('\n'.join(lines) + ('\n' if lines else ''))
+        print('  wrote %-44s %4d families' % (os.path.relpath(path), len(lines)))
+
 # Consistency checks
 ###############################################################################
 def check_consistency(all_genes):
@@ -457,12 +497,13 @@ def main():
     args = parser.parse_args()
     rng = random.Random(args.seed)
 
-    gff_dir = os.path.join(REPO_ROOT, 'example', 'data', 'gff')
+    gff_dir = os.path.join(REPO_ROOT, 'example', 'data', 'testdata','gff')
     ref_dir = os.path.join(REPO_ROOT, 'example', 'data', 'testdata', 'genes.ref')
-    forest_main = os.path.join(REPO_ROOT, 'example', 'data', 'GeneTreeForest.test.nhx')
-    forest_symbol = os.path.join(REPO_ROOT, 'example', 'data', 'GeneTreeForest.test-symbol.nhx')
+    og_dir = os.path.join(REPO_ROOT, 'example', 'data', 'testdata', 'orthologyGroups')
+    forest_main = os.path.join(REPO_ROOT, 'example', 'data', 'testdata', 'GeneTreeForest.test.nhx')
+    forest_symbol = os.path.join(REPO_ROOT, 'example', 'data', 'testdata', 'GeneTreeForest.test-symbol.nhx')
 
-    for d in (gff_dir, ref_dir):
+    for d in (gff_dir, ref_dir, og_dir):
         os.makedirs(d, exist_ok=True)
 
     main_families = []
@@ -480,7 +521,7 @@ def main():
 
     counter = collections.Counter()
     print('1. Building the gene-tree forests ...')
-    write_forest(forest_main, main_families, 'protein-identifier leaves', counter)
+    main_leaves = write_forest(forest_main, main_families, 'protein-identifier leaves', counter)
     write_forest(forest_symbol, symbol_families, 'gene-symbol leaves', counter)
 
     print('2. Adding orphan genes (absent from every tree) ...')
@@ -498,7 +539,10 @@ def main():
     print('5. Writing reference gene lists (historical AGORA format) ...')
     write_reference(all_genes, ref_dir)
 
-    print('6. Consistency check ...')
+    print('6. Writing per-ancestor orthology groups (from the main forest) ...')
+    write_orthology_groups(main_leaves, og_dir)
+
+    print('7. Consistency check ...')
     check_consistency(all_genes)
 
     print('\nDone. Genes per species:')

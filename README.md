@@ -4,7 +4,7 @@
 
 ## Introduction
 
-AGORA stands for “Algorithm for Gene Order Reconstruction in Ancestors” and was developed by
+AGORA stands for “Algorithm for Gene Order Reconstruction in Ancestors” and was originally developed by
 Matthieu Muffato in the DYOGEN Laboratory at the École normale supérieure in Paris in 2008.
 
 ```
@@ -87,7 +87,7 @@ It should run for a few minutes and end with this message in green:
 In a nutshell, you need to gather:
 
 * a species tree (e.g. `species-tree.nwk`)
-* the list of genes of each species (e.g. matching the pattern `genes/genes.%s.list`)
+* the list of genes of each species (e.g. matching the pattern `genes/genes.%s.list`), or a pattern of GFF3 annotation files (e.g. `genes/genes.%s.gff3`, see the [manual](doc/HowTo.md))
 * gene trees (e.g. `gene-trees.nhx`), or orthology groups for each ancestor (e.g. matching the pattern `orthologyGroups/orthologyGroups.%s.list`)
 
 and then try one of these:
@@ -95,6 +95,7 @@ and then try one of these:
 ```bash
 src/agora-basic.py species-tree.nwk gene-trees.nhx genes/genes.%s.list
 src/agora-basic.py species-tree.nwk orthologyGroups/orthologyGroups.%s.list genes/genes.%s.list
+src/agora-basic.py species-tree.nwk gene-trees.nhx genes/genes.%s.gff3
 ```
 
 If the ancestral genomes are too fragmented, run `src/agora-generic.py` instead of `src/agora-basic.py`.
@@ -102,3 +103,28 @@ If the ancestral genomes are too fragmented, run `src/agora-generic.py` instead 
 Check out our [user manual](doc/HowTo.md) for more information about the
 input file formats, what these two scripts do, and how to tune AGORA even
 further. Also available as [docx](doc/HowTo.docx) and [pdf](doc/HowTo.pdf).
+
+
+## Example on test data
+
+You can run AGORA on the fictionnal test data provided in this git. 
+To get all the testdata you can run :
+
+```bash
+python example/data/testdata/make_test_data.py 
+```
+
+The input will be : 
+
+* the species tree `example/data/Species.nwk`
+* the list of genes (`example/data/testdata/genes.ref/genes.%s.list`), or the GFF3 annotation files (`example/data/testdata/gff/test.%s.gff`)
+* gene trees (`example/data/testdata/GeneTreeForest.test.nhx`), or orthology groups for each ancestor (`example/data/testdata/orthologyGroups/orthologyGroups.%s.list.bz2`)
+
+You can then try any of these :
+
+```bash
+cd example
+src/agora-basic.py example/data/Species.nwk example/data/testdata/GeneTreeForest.test.nhx example/data/testdata/genes.ref/genes.%s.list -workingDir=./example/results_testdata
+src/agora-basic.py example/data/Species.nwk example/data/testdata/orthologyGroups/orthologyGroups.%s.list.bz2 example/data/testdata/gff/test.%s.gff -workingDir=./results_testdata
+src/agora-basic.py example/data/Species.nwk example/data/testdata/GeneTreeForest.test.nhx example/data/testdata/gff/test.%s.gff -workingDir=./results_testdata
+```
