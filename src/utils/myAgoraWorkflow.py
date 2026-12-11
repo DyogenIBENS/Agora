@@ -319,6 +319,9 @@ class AgoraWorkflow:
         'ancLog': 'ancBlocks/%(method)s/log',
         'ancGenomesOutput': 'ancGenomes/%(method)s/ancGenome.%(name)s.list',
         'ancGenomesLog': 'ancGenomes/%(method)s/log',
+        'gffToGenesData': 'gffToGenes/genes.%(name)s.list',
+        'gffToGenesReport': 'gffToGenes/report.log',
+        'gffToGenesLog': 'gffToGenes/err.log',
     }
     allAncGenesName = "all"
 
@@ -343,7 +346,12 @@ class AgoraWorkflow:
         optionalArgs = options \
             + [("target", str, ""), ("extantSpeciesFilter", str, "")] \
             + [("compress", str, ["bz2", "xz", "gz", ""]), ("workingDir", str, "."), ("nbThreads", int, multiprocessing.cpu_count())] \
-            + [("forceRerun", bool, False), ("sequential", bool, True)]
+            + [("forceRerun", bool, False), ("sequential", bool, True)] \
+            + [("gffIDAttr", str, ["protein_id", "Name", "gene_id", "ID"]),
+               ("gffIDTranscript", str, ["longest", "shortest"]),
+               ("gffCoordinates", str, ["transcript", "gene"]),
+               ("gffTranscript", str, ["shortest", "longest"]),
+               ("strictIDCheck", bool, False)]
         arguments = myTools.checkArgs(fixedArgs, optionalArgs, doc)
 
         # Path configuration
@@ -366,13 +374,60 @@ class AgoraWorkflow:
             phylTree.getTargetsSpec(arguments["extantSpeciesFilter"])
 
         workflow = cls(arguments["target"] or phylTree.root, arguments["extantSpeciesFilter"], scriptDir, files)
+        # Keep the command-line arguments, in particular the -gff* options used by
+        # addGenesFromGffIfNeeded() when the gene-list input is made of GFF files
+        workflow.arguments = arguments
 
         return (workflow, arguments)
 
     def addDummy(self, taskFullName, dependencies=[]):
         return self.tasklist.addTask(taskFullName, dependencies, Command(None, None, None), False)
 
+    def addGenesFromGffIfNeeded(self):
+        """If the gene-list input is a GFF pattern, add the task that converts the
+        GFF files into AGORA gene lists, and make the rest of the workflow use the
+        converted files.
+
+        Returns the name of the conversion task, or None if the input is not GFF.
+        """
+        genes = self.files["genes"]
+        base = genes
+        for suffix in ('.bz2', '.gz', '.xz'):
+            if base.endswith(suffix):
+                base = base[:len(base) - len(suffix)]
+        if not (base.endswith('.gff') or base.endswith('.gff3')):
+            return None
+
+        # The -gff* options (available through the command-line entry points;
+        # default values are used otherwise, e.g. with a configuration file)
+        args = getattr(self, 'arguments', {})
+        gffOut = self.files["gffToGenesData"]
+        cmd = [
+            os.path.join(self.scriptDir, "ALL.gffToGenes.py"),
+            self.files["speciesTree"],
+            self.files["geneTrees|orthologyGroups"],
+            "-IN.gffFiles=" + genes % {"name": "%s"},
+            "-OUT.genesFiles=" + gffOut % {"name": "%s"},
+            "-gffIDAttr=" + args.get('gffIDAttr', 'protein_id'),
+            "-gffIDTranscript=" + args.get('gffIDTranscript', 'longest'),
+            "-gffCoordinates=" + args.get('gffCoordinates', 'transcript'),
+            "-gffTranscript=" + args.get('gffTranscript', 'shortest'),
+        ]
+        if args.get('strictIDCheck', False):
+            # AGORA convention: boolean flags are enabled with +, disabled with -
+            cmd.append("+strictIDCheck")
+        self.gffTaskName = ("gff2genes", self.allAncGenesName)
+        self.tasklist.addTask(self.gffTaskName, [],
+                              Command(cmd, self.files["gffToGenesReport"],
+                                      self.files["gffToGenesLog"]), False)
+        self.files["genes"] = gffOut
+        print("GFF input detected: the gene lists will be converted from")
+        print("  %s" % genes.replace('%(name)s', '%s'))
+        return self.gffTaskName
+
     def addAncGenesGenerationAnalysis(self):
+        gffTask = self.addGenesFromGffIfNeeded()
+        dependencies = [gffTask] if gffTask else []
         if "%s" in self.files["geneTrees|orthologyGroups"]:
             taskFullName = (self.ancGenesTaskName, self.allAncGenesName)
             genesIN = self.files["genes"]
@@ -380,7 +435,7 @@ class AgoraWorkflow:
             self.files["genes"] = genesOUT
             return self.tasklist.addTask(
                 taskFullName,
-                [],
+                dependencies,
                 Command(
                     [
                         os.path.join(self.scriptDir, "ALL.reformatGeneFamilies.py"),
@@ -398,7 +453,7 @@ class AgoraWorkflow:
             taskFullName = (self.ancGenesTaskName, self.allAncGenesName)
             return self.tasklist.addTask(
                 taskFullName,
-                [],
+                dependencies,
                 Command(
                     [
                         os.path.join(self.scriptDir, "ALL.extractGeneFamilies.py"),
