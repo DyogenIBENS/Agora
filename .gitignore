@@ -1,2 +1,4 @@
 *.agora
 *.pyc
+
+example/data/testdata/*
