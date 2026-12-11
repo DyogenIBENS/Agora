@@ -347,7 +347,7 @@ class AgoraWorkflow:
             + [("target", str, ""), ("extantSpeciesFilter", str, "")] \
             + [("compress", str, ["bz2", "xz", "gz", ""]), ("workingDir", str, "."), ("nbThreads", int, multiprocessing.cpu_count())] \
             + [("forceRerun", bool, False), ("sequential", bool, True)] \
-            + [("gffIDAttr", str, ["protein_id", "Name", "gene_id", "ID"]),
+            + [("gffIDAttr", str, "CDS.protein_id"),
                ("gffIDTranscript", str, ["longest", "shortest"]),
                ("gffCoordinates", str, ["shortest", "longest", "gene"]),
                ("strictIDCheck", bool, False)]
@@ -407,7 +407,7 @@ class AgoraWorkflow:
             self.files["geneTrees|orthologyGroups"],
             "-IN.gffFiles=" + genes % {"name": "%s"},
             "-OUT.genesFiles=" + gffOut % {"name": "%s"},
-            "-gffIDAttr=" + args.get('gffIDAttr', 'protein_id'),
+            "-gffIDAttr=" + args.get('gffIDAttr', 'CDS.protein_id'),
             "-gffIDTranscript=" + args.get('gffIDTranscript', 'longest'),
             "-gffCoordinates=" + args.get('gffCoordinates', 'shortest'),
         ]

@@ -14,14 +14,21 @@
 
     The identifier and the coordinates of one gene are chosen independently:
 
-      * identifier (-gffIDAttr / -gffIDTranscript):
-          - protein_id of the CDS of the longest coding transcript
-            (default, this is the transcript used by OMA/FastOMA and, usually,
-            the one referenced in the gene trees);
-          - protein_id of the CDS of the shortest coding transcript
-            (-gffIDTranscript=shortest);
-          - any attribute of the gene feature itself (-gffIDAttr=Name,
-            -gffIDAttr=gene_id, ...).
+      * identifier (-gffIDAttr, format '<feature type>.<attribute>'):
+          - CDS.protein_id (default): protein_id of the CDS features of the
+            chosen coding transcript (via -gffIDTranscript, default: the
+            longest one, used by OMA/FastOMA and usually the one referenced in
+            the gene trees);
+          - gene.<attribute> (e.g. gene.Name, gene.ID, gene.gene_id): any
+            attribute of the gene feature itself;
+          - <transcript type>.<attribute> (e.g. mRNA.Name, mRNA.ID): any
+            attribute of the chosen coding transcript's own feature;
+          - CDS.<attribute> (e.g. CDS.gene_id): any attribute of the chosen
+            coding transcript's CDS features.
+        Feature type and attribute names are matched case-insensitively (e.g.
+        CDS.protein_ID and gene.Name both work). -gffIDTranscript selects the
+        coding transcript used for the per-transcript identifier sources
+        (CDS.* and <transcript type>.*) and is ignored for gene.* sources.
       * coordinates (-gffCoordinates):
           - span of the shortest coding transcript (default);
           - span of the longest coding transcript (-gffCoordinates=longest);
@@ -46,7 +53,7 @@
                 example/data/testdata/GeneTreeForest.test.nhx \
                 -IN.gffFiles=example/data/testdata/gff/test.%s.gff \
                 -OUT.genesFiles=example/data/testdata/genes.ref/genes.%s.list \
-                -gffIDAttr=Name -gffIDTranscript=shortest +strictIDCheck
+                -gffIDAttr=gene.Name -gffIDTranscript=shortest +strictIDCheck
 
         src/ALL.gffToGenes.py example/data/Species.nwk \
                 example/data/testdata/orthologyGroups/orthologyGroups.%s.list \
@@ -68,7 +75,7 @@ arguments = utils.myTools.checkArgs(
     [("speciesTree", utils.myTools.FileArgChecker), ("geneTrees|orthologyGroups", utils.myTools.FileOrPatternArgChecker)],
     [("IN.gffFiles", str, ""),
      ("OUT.genesFiles", str, ""),
-     ("gffIDAttr", str, ["protein_id", "Name", "gene_id", "ID"]),
+     ("gffIDAttr", str, "CDS.protein_id"),
      ("gffIDTranscript", str, ["longest", "shortest"]),
      ("gffCoordinates", str, ["shortest", "longest", "gene"]),
      ("strictIDCheck", bool, False)],
@@ -80,6 +87,42 @@ TRANSCRIPT_FEATURES = {'mRNA', 'transcript', 'lnc_RNA', 'ncRNA', 'rRNA', 'tRNA',
                        'snoRNA', 'snRNA', 'miRNA', 'primary_transcript',
                        'pseudogenic_transcript', 'C_gene_segment', 'V_gene_segment',
                        'D_gene_segment', 'J_gene_segment'}
+
+# Features that can provide the identifier (-gffIDAttr)
+ID_FEATURE_TYPES = ('gene', 'CDS') + tuple(sorted(TRANSCRIPT_FEATURES))
+
+
+def getAttr(attrs, name):
+    """Value of an attribute, with a case-insensitive fallback on its name."""
+    val = attrs.get(name)
+    if val is not None:
+        return val
+    lower = name.lower()
+    for (k, v) in attrs.items():
+        if k.lower() == lower:
+            return v
+    return None
+
+
+def parseIdSelection(s):
+    """Split and validate a -gffIDAttr value '<feature type>.<attribute>'."""
+    if s.count('.') != 1:
+        print("ERROR: invalid -gffIDAttr=%s: expected '<feature type>.<attribute>', "
+              "e.g. CDS.protein_id, gene.Name or mRNA.ID" % s, file=sys.stderr)
+        sys.exit(1)
+    (ftype, attr) = s.split('.', 1)
+    ft = next((t for t in ID_FEATURE_TYPES if t == ftype), None)
+    if ft is None:
+        ft = next((t for t in ID_FEATURE_TYPES if t.lower() == ftype.lower()), None)
+    if ft is None:
+        print("ERROR: unknown feature type '%s' in -gffIDAttr=%s; choices: gene, CDS, "
+              "and the transcript features (%s)" % (ftype, s, ", ".join(ID_FEATURE_TYPES)),
+              file=sys.stderr)
+        sys.exit(1)
+    if not attr:
+        print("ERROR: missing attribute name in -gffIDAttr=%s" % s, file=sys.stderr)
+        sys.exit(1)
+    return (ft, attr)
 
 
 def parseGffAttributes(s):
@@ -102,8 +145,8 @@ def parseGff(f):
 
     Return (genes, transcripts, cdses):
       * genes:       { gene id: dict(chrom, strand, start, end, attrs, txids) }
-      * transcripts: { transcript id: dict(gid, chrom, strand, start, end) }
-      * cdses:       { transcript id: [ (start, end, protein_id), ... ] }
+      * transcripts: { transcript id: dict(gid, chrom, strand, start, end, attrs) }
+      * cdses:       { transcript id: [ (start, end, attrs), ... ] }
     """
     genes = {}
     transcripts = {}
@@ -132,15 +175,14 @@ def parseGff(f):
                                           attrs=attrs, txids=[])
         elif ftype == 'CDS':
             txid = (attrs.get('Parent') or attrs.get('transcript_id') or '').split(',')[0].strip()
-            prot = attrs.get('protein_id')
             if txid in transcripts:
-                cdses[txid].append((start, end, prot))
+                cdses[txid].append((start, end, attrs))
             elif txid in genes:
                 # CDS directly attached to the gene: make an implicit transcript
                 tx = transcripts[txid] = dict(gid=txid, chrom=seqid, strand=strand,
-                                              start=start, end=end)
+                                              start=start, end=end, attrs=attrs)
                 genes[txid]['txids'].append(txid)
-                cdses[txid].append((start, end, prot))
+                cdses[txid].append((start, end, attrs))
         elif ftype in TRANSCRIPT_FEATURES or 'transcript_id' in attrs:
             txid = attrs.get('ID') or attrs.get('transcript_id')
             parent = attrs.get('Parent') or attrs.get('gene_id')
@@ -149,7 +191,7 @@ def parseGff(f):
                 tx = transcripts.get(txid)
                 if tx is None:
                     tx = transcripts[txid] = dict(gid=gid, chrom=seqid, strand=strand,
-                                                  start=start, end=end)
+                                                  start=start, end=end, attrs=attrs)
                     genes[gid]['txids'].append(txid)
                 else:
                     tx['start'] = min(tx['start'], start)
@@ -168,47 +210,65 @@ def chooseTranscript(txs, criterion):
 
 # Conversion of one species
 ############################
-def convertSpecies(gffPath, outPath, idAttr, idTranscript, coordinates):
+def convertSpecies(gffPath, outPath, idType, idAttr, idTranscript, coordinates):
     """Convert one GFF file into an AGORA gene list; return (rows, gffIds) where
     gffIds is the set of identifiers available in the file for the ID check.
 
+    idType / idAttr come from -gffIDAttr '<feature type>.<attribute>'.
     coordinates is 'shortest' (default), 'longest' or 'gene'."""
     with utils.myFile.openFile(gffPath, "r") as f:
         (genes, transcripts, cdses) = parseGff(f)
 
     rows = []
-    proteinIds = set()           # every protein_id found in the file (for the ID check)
-    geneAttrIds = set()          # every value of idAttr found on a gene feature (ID check)
+    gffIds = set()           # every value of the requested identifier in the file
 
     for gid in sorted(genes):
         g = genes[gid]
-        if idAttr != 'protein_id':
-            val = g['attrs'].get(idAttr)
-            if val:
-                geneAttrIds.add(val)
 
-        # coding transcripts of the gene, with their CDS protein id(s)
-        coding = []
+        # available identifiers for the ID check (gene-scoped source)
+        if idType == 'gene':
+            val = getAttr(g['attrs'], idAttr)
+            if val:
+                gffIds.add(val)
+
+        # coding transcripts of the gene. A transcript is usable for the
+        # identifier if it carries a value of the requested source
+        coding = []            # (tx_start, tx_end, txid)
         for txid in g['txids']:
             cds = cdses.get(txid, [])
             if not cds:
                 continue
-            prots = sorted(set(p for (_, _, p) in cds if p))
-            proteinIds.update(prots)
-            if prots:
-                tx = transcripts[txid]
-                coding.append((tx['start'], tx['end'], txid, prots))
+            tx = transcripts[txid]
+            hasId = True
+            if idType == 'CDS':
+                vals = sorted(set(v for (_, _, a) in cds
+                                  if (v := getAttr(a, idAttr)) is not None))
+                gffIds.update(vals)
+                hasId = bool(vals)
+            elif idType in TRANSCRIPT_FEATURES:
+                val = getAttr(tx['attrs'], idAttr)
+                if val:
+                    gffIds.add(val)
+                hasId = val is not None
+            if hasId:
+                coding.append((tx['start'], tx['end'], txid))
 
         if not coding:
             continue             # non-coding gene: not written (AGORA gene lists
                                  # contain protein-coding genes only)
 
-        # identifier: attribute of the gene, or protein_id of the chosen transcript
-        if idAttr == 'protein_id':
-            (_, _, _, prots) = chooseTranscript(coding, idTranscript)
-            identifier = prots[0]
+        # identifier: attribute of the gene, or of the chosen transcript's
+        # features (CDS or transcript)
+        if idType == 'gene':
+            identifier = getAttr(g['attrs'], idAttr)
+        elif idType == 'CDS':
+            (_, _, txid) = chooseTranscript(coding, idTranscript)
+            vals = sorted(set(v for (_, _, a) in cdses[txid]
+                              if (v := getAttr(a, idAttr)) is not None))
+            identifier = vals[0] if vals else None
         else:
-            identifier = g['attrs'].get(idAttr)
+            (_, _, txid) = chooseTranscript(coding, idTranscript)
+            identifier = getAttr(transcripts[txid]['attrs'], idAttr)
         if identifier is None:
             continue
 
@@ -216,7 +276,7 @@ def convertSpecies(gffPath, outPath, idAttr, idTranscript, coordinates):
         if coordinates == 'gene':
             (chrom, start, end) = (g['chrom'], g['start'], g['end'])
         else:
-            (_, _, txid, _) = chooseTranscript(coding, coordinates)
+            (_, _, txid, ) = chooseTranscript(coding, coordinates)
             tx = transcripts[txid]
             (chrom, start, end) = (tx['chrom'], tx['start'], tx['end'])
         strand = '1' if g['strand'] == '+' else '-1'
@@ -227,7 +287,7 @@ def convertSpecies(gffPath, outPath, idAttr, idTranscript, coordinates):
         for (chrom, start, end, strand, identifier) in rows:
             f.write("\t".join([chrom, str(start), str(end), strand, identifier]) + "\n")
 
-    return (rows, proteinIds if idAttr == 'protein_id' else geneAttrIds)
+    return (rows, gffIds)
 
 
 # Reference identifiers (gene trees / orthology groups)
@@ -282,14 +342,24 @@ extraCount = 0
 print("Conversion of GFF files into AGORA gene lists and identifier correspondence check")
 print()
 
+(gene_fname, gffIDAttr) = parseIdSelection(arguments["gffIDAttr"])
+
 for sp in sorted(phylTree.listSpecies):
     name = phylTree.fileName[sp]
     gffPath = arguments["IN.gffFiles"] % name
     outPath = arguments["OUT.genesFiles"] % name
 
-    (rows, gffIds) = convertSpecies(gffPath, outPath, arguments["gffIDAttr"],
+    (rows, gffIds) = convertSpecies(gffPath, outPath, gene_fname, gffIDAttr,
                                     arguments["gffIDTranscript"], arguments["gffCoordinates"])
     allGffIds.update(gffIds)
+
+    # AGORA gene lists require unique identifiers: warn about duplicated ones
+    counts = collections.Counter(identifier for (_, _, _, _, identifier) in rows)
+    duplicated = sorted({identifier for (identifier, c) in counts.items() if c > 1})
+    if duplicated:
+        print("       WARNING: %d output identifier(s) used by several genes "
+              "(unique identifiers required): %s"
+              % (len(duplicated), ", ".join(duplicated[:10])))
 
     ref = perSpeciesRef.get(sp, set())
     extras = sorted(set(identifier for (_, _, _, _, identifier) in rows)
