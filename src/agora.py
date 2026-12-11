@@ -20,6 +20,12 @@ from utils.myTools import file
 __doc__ = """
     Run all the AGORA programs according to configuration file
 
+    If the genes entry of the configuration file is a GFF pattern (.gff/.gff3),
+    the gene lists are first converted from the GFF files (with the default
+    options: identifier = protein id of the longest transcript, coordinates =
+    shortest transcript), and the identifier correspondence with the gene trees
+    (or orthology groups) is reported.
+
     Usage:
           src/agora.py conf/agora-basic.ini
           src/agora.py conf/agora-basic.ini -workingDir=example/results -nbThreads=4
