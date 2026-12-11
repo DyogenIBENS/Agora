@@ -22,9 +22,9 @@
             (-gffIDTranscript=shortest);
           - any attribute of the gene feature itself (-gffIDAttr=Name,
             -gffIDAttr=gene_id, ...).
-      * coordinates (-gffCoordinates / -gffTranscript):
+      * coordinates (-gffCoordinates):
           - span of the shortest coding transcript (default);
-          - span of the longest coding transcript (-gffTranscript=longest);
+          - span of the longest coding transcript (-gffCoordinates=longest);
           - span of the gene feature (-gffCoordinates=gene).
 
     Genes without any coding transcript (lncRNA, tRNA, pseudogene, ...) are
@@ -38,19 +38,19 @@
 
     Usage:
         src/ALL.gffToGenes.py example/data/Species.nwk \
-                example/data/GeneTreeForest.test.nhx \
-                -IN.gffFiles=example/data/gff/test.%s.gff \
+                example/data/testdata/GeneTreeForest.test.nhx \
+                -IN.gffFiles=example/data/testdata/gff/test.%s.gff \
                 -OUT.genesFiles=example/data/testdata/genes.ref/genes.%s.list
 
         src/ALL.gffToGenes.py example/data/Species.nwk \
-                example/data/GeneTreeForest.test.nhx \
-                -IN.gffFiles=example/data/gff/test.%s.gff \
+                example/data/testdata/GeneTreeForest.test.nhx \
+                -IN.gffFiles=example/data/testdata/gff/test.%s.gff \
                 -OUT.genesFiles=example/data/testdata/genes.ref/genes.%s.list \
                 -gffIDAttr=Name -gffIDTranscript=shortest +strictIDCheck
 
         src/ALL.gffToGenes.py example/data/Species.nwk \
-                example/data/orthologyGroups/orthologyGroups.%s.list.bz2 \
-                -IN.gffFiles=example/data/gff/test.%s.gff \
+                example/data/testdata/orthologyGroups/orthologyGroups.%s.list \
+                -IN.gffFiles=example/data/testdata/gff/test.%s.gff \
                 -OUT.genesFiles=example/data/testdata/genes.ref/genes.%s.list
 """
 
@@ -70,8 +70,7 @@ arguments = utils.myTools.checkArgs(
      ("OUT.genesFiles", str, ""),
      ("gffIDAttr", str, ["protein_id", "Name", "gene_id", "ID"]),
      ("gffIDTranscript", str, ["longest", "shortest"]),
-     ("gffCoordinates", str, ["transcript", "gene"]),
-     ("gffTranscript", str, ["shortest", "longest"]),
+     ("gffCoordinates", str, ["shortest", "longest", "gene"]),
      ("strictIDCheck", bool, False)],
     __doc__)
 
@@ -169,9 +168,11 @@ def chooseTranscript(txs, criterion):
 
 # Conversion of one species
 ############################
-def convertSpecies(gffPath, outPath, idAttr, idTranscript, coordinates, coordTranscript):
+def convertSpecies(gffPath, outPath, idAttr, idTranscript, coordinates):
     """Convert one GFF file into an AGORA gene list; return (rows, gffIds) where
-    gffIds is the set of identifiers available in the file for the ID check."""
+    gffIds is the set of identifiers available in the file for the ID check.
+
+    coordinates is 'shortest' (default), 'longest' or 'gene'."""
     with utils.myFile.openFile(gffPath, "r") as f:
         (genes, transcripts, cdses) = parseGff(f)
 
@@ -215,7 +216,7 @@ def convertSpecies(gffPath, outPath, idAttr, idTranscript, coordinates, coordTra
         if coordinates == 'gene':
             (chrom, start, end) = (g['chrom'], g['start'], g['end'])
         else:
-            (_, _, txid, _) = chooseTranscript(coding, coordTranscript)
+            (_, _, txid, _) = chooseTranscript(coding, coordinates)
             tx = transcripts[txid]
             (chrom, start, end) = (tx['chrom'], tx['start'], tx['end'])
         strand = '1' if g['strand'] == '+' else '-1'
@@ -287,8 +288,7 @@ for sp in sorted(phylTree.listSpecies):
     outPath = arguments["OUT.genesFiles"] % name
 
     (rows, gffIds) = convertSpecies(gffPath, outPath, arguments["gffIDAttr"],
-                                    arguments["gffIDTranscript"], arguments["gffCoordinates"],
-                                    arguments["gffTranscript"])
+                                    arguments["gffIDTranscript"], arguments["gffCoordinates"])
     allGffIds.update(gffIds)
 
     ref = perSpeciesRef.get(sp, set())

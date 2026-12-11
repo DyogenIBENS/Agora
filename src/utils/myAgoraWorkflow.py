@@ -349,8 +349,7 @@ class AgoraWorkflow:
             + [("forceRerun", bool, False), ("sequential", bool, True)] \
             + [("gffIDAttr", str, ["protein_id", "Name", "gene_id", "ID"]),
                ("gffIDTranscript", str, ["longest", "shortest"]),
-               ("gffCoordinates", str, ["transcript", "gene"]),
-               ("gffTranscript", str, ["shortest", "longest"]),
+               ("gffCoordinates", str, ["shortest", "longest", "gene"]),
                ("strictIDCheck", bool, False)]
         arguments = myTools.checkArgs(fixedArgs, optionalArgs, doc)
 
@@ -410,8 +409,7 @@ class AgoraWorkflow:
             "-OUT.genesFiles=" + gffOut % {"name": "%s"},
             "-gffIDAttr=" + args.get('gffIDAttr', 'protein_id'),
             "-gffIDTranscript=" + args.get('gffIDTranscript', 'longest'),
-            "-gffCoordinates=" + args.get('gffCoordinates', 'transcript'),
-            "-gffTranscript=" + args.get('gffTranscript', 'shortest'),
+            "-gffCoordinates=" + args.get('gffCoordinates', 'shortest'),
         ]
         if args.get('strictIDCheck', False):
             # AGORA convention: boolean flags are enabled with +, disabled with -

@@ -187,10 +187,10 @@ they are chosen with separate options:
   the `protein_id` used as identifier (only used with `-gffIDAttr=protein_id`).
   Default `longest`, which is the transcript used by OMA/FastOMA and, usually,
   the one referenced in the gene trees.
-* `-gffCoordinates=` (_transcript_ | _gene_): the source of the coordinates.
-  Default `transcript`.
-* `-gffTranscript=` (_shortest_ | _longest_): which transcript provides the
-  coordinates (only used with `-gffCoordinates=transcript`). Default `shortest`.
+* `-gffCoordinates=` (_shortest_ | _longest_ | _gene_): the source of the
+  coordinates. With _shortest_/_longest_, the span of the chosen coding
+  transcript; with _gene_, the span of the `gene` feature (whatever the number
+  of transcripts of the gene). Default `shortest`.
 * `+strictIDCheck` / `-strictIDCheck` (default `-`): see below.
 
 Genes without any coding transcript (lncRNA, tRNA, pseudogene, ...) are not
