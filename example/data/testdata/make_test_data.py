@@ -5,24 +5,24 @@
 
 What is created (paths relative to the repository root):
 
-  * example/data/gff/test.<species>.gff        5 GFF3 files (species M1..M5),
+  * example/data/testdata/gff/test.<species>.gff      5 GFF3 files (species M1..M5),
       ~110 genes each:
         - ~92 "placed" genes whose identifier (protein_id of the LONGEST
-          transcript) is a leaf of example/data/GeneTreeForest.test.nhx
+          transcript) is a leaf of example/data/testdata/GeneTreeForest.test.nhx
           (mirrors FastOMA, which is usually run on the longest transcript);
         - 8 extra "placed" genes referenced, through their gene Name, by the
-          symbol forest example/data/GeneTreeForest.test-symbol.nhx;
+          symbol forest example/data/testdata/GeneTreeForest.test-symbol.nhx;
         - ~10 orphan genes absent from every tree (protein-coding, lncRNA,
           tRNA, pseudogene) to check that AGORA is not disturbed by genes that
           are not in the trees.
       Several genes have several transcripts of contrasting length; a few have
       a longest transcript that overlaps the next gene while the shortest one
-      does not (test of the -gffTranscript=shortest option). The GFF lines are
-      rich in attributes: ID, Name, gene_id, gene_name, transcript_id,
-      protein_id, biotype, description...
+      does not (test of the -gffCoordinates=shortest / =gene options). The GFF
+      lines are rich in attributes: ID, Name, gene_id, gene_name,
+      transcript_id, protein_id, biotype, description...
 
-  * example/data/GeneTreeForest.test.nhx        main forest, 93 reconciled gene
-      trees in the NHX format expected by AGORA:
+  * example/data/testdata/GeneTreeForest.test.nhx  main forest, 93 reconciled
+      gene trees in the NHX format expected by AGORA:
         - leaf names = identifier used in the GFF (protein_id of the longest
           transcript, or gene Name for the symbol forest),
         - [&&NHX:S=<species>:D=N] tag on every node, D=Y on duplicated nodes,
@@ -30,9 +30,9 @@ What is created (paths relative to the repository root):
           tandem / ancestral duplications, and mixed duplication+loss
           families.
 
-  * example/data/GeneTreeForest.test-symbol.nhx 8 one-to-one trees whose leaves
-      are the gene *symbols* (Name attribute), to test the -gffIDAttr=Name
-      option of the converter.
+  * example/data/testdata/GeneTreeForest.test-symbol.nhx  8 one-to-one trees
+      whose leaves are the gene *symbols* (Name attribute), to test the
+      -gffIDAttr=gene.Name option of the converter.
 
   * example/data/testdata/genes.ref/genes.%s.list  reference gene lists in the
       historical AGORA input format (chrom beg end strand ID, one line per

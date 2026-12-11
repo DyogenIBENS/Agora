@@ -108,23 +108,22 @@ further. Also available as [docx](doc/HowTo.docx) and [pdf](doc/HowTo.pdf).
 ## Example on test data
 
 You can run AGORA on the fictionnal test data provided in this git. 
-To get all the testdata you can run :
+To generate all the testdata (gff, gene lists, orthogroups, gene forest) you can run :
 
 ```bash
 python example/data/testdata/make_test_data.py 
 ```
 
-The input will be : 
+The input for AGORA will then be : 
 
 * the species tree `example/data/Species.nwk`
 * the list of genes (`example/data/testdata/genes.ref/genes.%s.list`), or the GFF3 annotation files (`example/data/testdata/gff/test.%s.gff`)
 * gene trees (`example/data/testdata/GeneTreeForest.test.nhx`), or orthology groups for each ancestor (`example/data/testdata/orthologyGroups/orthologyGroups.%s.list.bz2`)
 
-You can then try any of these :
+You can then try any of these to run AGORA :
 
 ```bash
-cd example
 src/agora-basic.py example/data/Species.nwk example/data/testdata/GeneTreeForest.test.nhx example/data/testdata/genes.ref/genes.%s.list -workingDir=./example/results_testdata
-src/agora-basic.py example/data/Species.nwk example/data/testdata/orthologyGroups/orthologyGroups.%s.list.bz2 example/data/testdata/gff/test.%s.gff -workingDir=./results_testdata
-src/agora-basic.py example/data/Species.nwk example/data/testdata/GeneTreeForest.test.nhx example/data/testdata/gff/test.%s.gff -workingDir=./results_testdata
+src/agora-basic.py example/data/Species.nwk example/data/testdata/orthologyGroups/orthologyGroups.%s.list example/data/testdata/gff/test.%s.gff -workingDir=./example/results_testdata
+src/agora-basic.py example/data/Species.nwk example/data/testdata/GeneTreeForest.test.nhx example/data/testdata/gff/test.%s.gff -workingDir=./example/results_testdata
 ```

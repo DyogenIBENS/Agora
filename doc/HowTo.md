@@ -171,7 +171,7 @@ are `M1`, `M2`, `M3`, `M4`, and `M5`, and the genes files are named [`genes.M1.l
 #### Gene lists from a GFF annotation
 
 Instead of gene list files, the user can give a pattern of GFF3 annotation
-files (one per extant species), e.g. `example/data/gff/genes.%s.gff3`.
+files (one per extant species), e.g. `example/data/testdata/gff/test.%s.gff`.
 AGORA then runs `ALL.gffToGenes.py` to convert the GFF files into gene lists
 (printed in the same 5-column format as above), and **checks the correspondance
 between the identifiers used in the gene trees (or orthology groups) and those
@@ -180,13 +180,18 @@ found in the GFF files**.
 Since the identifier and the coordinates of a gene are independent notions,
 they are chosen with separate options:
 
-* `-gffIDAttr=` (_protein_id_, or any attribute of the `gene` feature such as
-  `Name` or `gene_id`). With _protein_id_, the identifier is read from the CDS
-  features; with anything else, from the gene features. Default `protein_id`.
-* `-gffIDTranscript=` (_longest_ | _shortest_): which coding transcript provides
-  the `protein_id` used as identifier (only used with `-gffIDAttr=protein_id`).
-  Default `longest`, which is the transcript used by OMA/FastOMA and, usually,
-  the one referenced in the gene trees.
+* `-gffIDAttr=` (`<feature type>.<attribute>`, e.g. `CDS.protein_id`,
+  `gene.Name`, `mRNA.ID`): which features provide the identifier, and which of
+  their attributes is read. Feature type and attribute names are matched
+  case-insensitively (`CDS.protein_ID` works). With a `gene` type, the
+  attribute is read from the `gene` feature of each gene; with `CDS`, from the
+  CDS features of the chosen coding transcript; with a transcript type
+  (`mRNA`, `transcript`, ...), from the transcript feature itself. Default
+  `CDS.protein_id`, the identifier used by OMA/FastOMA and, usually, the one
+  referenced in the gene trees.
+* `-gffIDTranscript=` (_longest_ | _shortest_): which coding transcript
+  provides the per-transcript identifiers (`CDS.*` and transcript-type
+  sources); ignored for `gene.*` sources. Default `longest`.
 * `-gffCoordinates=` (_shortest_ | _longest_ | _gene_): the source of the
   coordinates. With _shortest_/_longest_, the span of the chosen coding
   transcript; with _gene_, the span of the `gene` feature (whatever the number
@@ -208,7 +213,7 @@ For example:
 
 ```bash
 src/agora-basic.py /path/to/species-tree.nwk /path/to/gene-trees.nhx /path/to/genes.%s.gff3
-src/agora-basic.py /path/to/species-tree.nwk /path/to/gene-trees.nhx /path/to/genes.%s.gff3 -gffIDAttr=Name +strictIDCheck
+src/agora-basic.py /path/to/species-tree.nwk /path/to/gene-trees.nhx /path/to/genes.%s.gff3 -gffIDAttr=gene.Name +strictIDCheck
 ```
 
 ### Orthology Groups
