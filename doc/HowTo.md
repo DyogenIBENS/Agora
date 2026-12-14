@@ -148,6 +148,16 @@ the same convention is used throughout each file.
 ones used in the gene trees. The transcript identifiers are ignored by
 AGORA.
 
+* `-speciesNameTag=` (_none_ | _prefix_ | _suffix_), default `none`: prepends
+  or appends the species name (the `%s` value of the gene-list pattern, e.g.
+  `M1` or `Acanthopagrus_schlegelii`) to every gene identifier, separated by a
+  single `_`. With `-speciesNameTag=prefix`, `KAM8729531.1` becomes
+  `Acanthopagrus_schlegelii_KAM8729531.1`; with `-speciesNameTag=suffix`, it
+  becomes `KAM8729531.1_Acanthopagrus_schlegelii`. This is handy when the gene
+  trees / orthology groups name the genes as `<species>_<gene>` while the gene
+  lists only carry the bare identifier. When the gene lists come from GFF
+  files, the same option is passed to the converter and applied there.
+
 &#9888; **Warning**: The genes files must be named consistently
 with the names of the species in the species tree, using the format `prefix.species_name.suffix`.
 
@@ -192,6 +202,9 @@ they are chosen with separate options:
 * `-gffIDTranscript=` (_longest_ | _shortest_): which coding transcript
   provides the per-transcript identifiers (`CDS.*` and transcript-type
   sources); ignored for `gene.*` sources. Default `longest`.
+* `-speciesNameTag=` (_none_ | _prefix_ | _suffix_), default `none`: prepends
+  or appends the species name to every written identifier (see the
+  [Gene lists](#gene-lists) section above).
 * `-gffCoordinates=` (_shortest_ | _longest_ | _gene_): the source of the
   coordinates. With _shortest_/_longest_, the span of the chosen coding
   transcript; with _gene_, the span of the `gene` feature (whatever the number

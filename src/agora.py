@@ -85,6 +85,15 @@ phylTree = utils.myPhylTree.PhylogeneticTree(files["speciesTree"])
 
 # TODO: add options in config file to change the target ancestors / species
 workflow = utils.myAgoraWorkflow.AgoraWorkflow(phylTree.root, None, scriptDir, files)
+# The -gff* and -speciesNameTag options can be given in the [Files] section of
+# the configuration file (e.g. `speciesNameTag = prefix`)
+workflow.arguments = {
+    "gffIDAttr": conffiles.get('gffidattr', "CDS.protein_id"),
+    "gffIDTranscript": conffiles.get('gffidtranscript', "longest"),
+    "gffCoordinates": conffiles.get('gffcoordinates', "shortest"),
+    "speciesNameTag": conffiles.get('speciesnametag', "none"),
+    "strictIDCheck": conffiles.get('strictidcheck', 'false').strip().lower() in ('1', 'true', 'yes'),
+}
 
 # Ancestral genes lists Section
 ################################

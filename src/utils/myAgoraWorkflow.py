@@ -322,6 +322,8 @@ class AgoraWorkflow:
         'gffToGenesData': 'gffToGenes/genes.%(name)s.list',
         'gffToGenesReport': 'gffToGenes/report.log',
         'gffToGenesLog': 'gffToGenes/err.log',
+        'taggedGenesData': 'taggedGenes/genes.%(name)s.list',
+        'taggedGenesLog': 'taggedGenes/err.log',
     }
     allAncGenesName = "all"
 
@@ -350,6 +352,7 @@ class AgoraWorkflow:
             + [("gffIDAttr", str, "CDS.protein_id"),
                ("gffIDTranscript", str, ["longest", "shortest"]),
                ("gffCoordinates", str, ["shortest", "longest", "gene"]),
+               ("speciesNameTag", str, ["none", "prefix", "suffix"]),
                ("strictIDCheck", bool, False)]
         arguments = myTools.checkArgs(fixedArgs, optionalArgs, doc)
 
@@ -410,6 +413,7 @@ class AgoraWorkflow:
             "-gffIDAttr=" + args.get('gffIDAttr', 'CDS.protein_id'),
             "-gffIDTranscript=" + args.get('gffIDTranscript', 'longest'),
             "-gffCoordinates=" + args.get('gffCoordinates', 'shortest'),
+            "-speciesNameTag=" + args.get('speciesNameTag', 'none'),
         ]
         if args.get('strictIDCheck', False):
             # AGORA convention: boolean flags are enabled with +, disabled with -
@@ -423,9 +427,46 @@ class AgoraWorkflow:
         print("  %s" % genes.replace('%(name)s', '%s'))
         return self.gffTaskName
 
+    def addSpeciesNameTagIfNeeded(self):
+        """If -speciesNameTag selects a tag and the gene lists are provided
+        directly (not converted from GFF files, which already apply the tag),
+        add a task that prefixes or suffixes every identifier with the species
+        token (the %s value of the gene-list pattern), and make the rest of the
+        workflow use the tagged files.
+
+        Returns the name of the tagging task, or None if not needed.
+        """
+        args = getattr(self, 'arguments', {})
+        tag = args.get('speciesNameTag', 'none')
+        if tag == 'none' or getattr(self, 'gffTaskName', None) is not None:
+            return None
+        genesIN = self.files["genes"]
+        genesOUT = self.files["taggedGenesData"]
+        self.tasklist.addTask(
+            ("genesNameTag", self.allAncGenesName),
+            [],
+            Command(
+                [
+                    os.path.join(self.scriptDir, "ALL.addSpeciesNameTag.py"),
+                    self.files["speciesTree"],
+                    "-IN.genesFiles=" + genesIN % {"name": "%s"},
+                    "-OUT.genesFiles=" + genesOUT % {"name": "%s"},
+                    "-speciesNameTag=" + tag,
+                ],
+                None,
+                self.files["taggedGenesLog"],
+            ),
+            False,
+        )
+        self.files["genes"] = genesOUT
+        print("Gene identifiers will be tagged with the species name "
+              "(-speciesNameTag=%s)" % tag)
+        return ("genesNameTag", self.allAncGenesName)
+
     def addAncGenesGenerationAnalysis(self):
         gffTask = self.addGenesFromGffIfNeeded()
-        dependencies = [gffTask] if gffTask else []
+        tagTask = self.addSpeciesNameTagIfNeeded()
+        dependencies = [t for t in (gffTask, tagTask) if t]
         if "%s" in self.files["geneTrees|orthologyGroups"]:
             taskFullName = (self.ancGenesTaskName, self.allAncGenesName)
             genesIN = self.files["genes"]

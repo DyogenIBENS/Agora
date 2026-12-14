@@ -29,6 +29,16 @@
         CDS.protein_ID and gene.Name both work). -gffIDTranscript selects the
         coding transcript used for the per-transcript identifier sources
         (CDS.* and <transcript type>.*) and is ignored for gene.* sources.
+      * identifier tagging (-speciesNameTag): the species token (the %s value
+        substituted in the gene-list pattern, e.g. M1 or
+        Acanthopagrus_schlegelii) can be prepended to every written identifier
+        (-speciesNameTag=prefix, e.g. Acanthopagrus_schlegelii_KAM8729531.1)
+        or appended (KAM8729531.1_Acanthopagrus_schlegelii), separated by a
+        single '_'. Default 'none' (identifiers are left unchanged). Use this
+        when the gene trees / orthology groups name the genes as
+        <species>_<gene>. The tag is applied both to the written gene lists
+        and to the identifiers used for the correspondence check, so the check
+        still passes with such tagged reference identifiers.
       * coordinates (-gffCoordinates):
           - span of the shortest coding transcript (default);
           - span of the longest coding transcript (-gffCoordinates=longest);
@@ -78,6 +88,7 @@ arguments = utils.myTools.checkArgs(
      ("gffIDAttr", str, "CDS.protein_id"),
      ("gffIDTranscript", str, ["longest", "shortest"]),
      ("gffCoordinates", str, ["shortest", "longest", "gene"]),
+     ("speciesNameTag", str, ["none", "prefix", "suffix"]),
      ("strictIDCheck", bool, False)],
     __doc__)
 
@@ -102,6 +113,19 @@ def getAttr(attrs, name):
         if k.lower() == lower:
             return v
     return None
+
+
+def makeSpeciesTag(mode, token):
+    """Return the tag function applied to one identifier by -speciesNameTag.
+
+    mode is 'prefix' (token prepended), 'suffix' (token appended) or 'none'
+    (identity). The token is the %s value substituted in the gene-list pattern.
+    """
+    if mode == 'prefix':
+        return lambda identifier: token + '_' + identifier
+    if mode == 'suffix':
+        return lambda identifier: identifier + '_' + token
+    return lambda identifier: identifier
 
 
 def parseIdSelection(s):
@@ -210,12 +234,14 @@ def chooseTranscript(txs, criterion):
 
 # Conversion of one species
 ############################
-def convertSpecies(gffPath, outPath, idType, idAttr, idTranscript, coordinates):
+def convertSpecies(gffPath, outPath, idType, idAttr, idTranscript, coordinates,
+                   tag=lambda identifier: identifier):
     """Convert one GFF file into an AGORA gene list; return (rows, gffIds) where
     gffIds is the set of identifiers available in the file for the ID check.
 
     idType / idAttr come from -gffIDAttr '<feature type>.<attribute>'.
-    coordinates is 'shortest' (default), 'longest' or 'gene'."""
+    coordinates is 'shortest' (default), 'longest' or 'gene'.
+    tag is the -speciesNameTag function applied to every identifier."""
     with utils.myFile.openFile(gffPath, "r") as f:
         (genes, transcripts, cdses) = parseGff(f)
 
@@ -280,14 +306,14 @@ def convertSpecies(gffPath, outPath, idType, idAttr, idTranscript, coordinates):
             tx = transcripts[txid]
             (chrom, start, end) = (tx['chrom'], tx['start'], tx['end'])
         strand = '1' if g['strand'] == '+' else '-1'
-        rows.append((chrom, start, end, strand, identifier))
+        rows.append((chrom, start, end, strand, tag(identifier)))
 
     rows.sort(key=lambda r: (r[0], r[1], r[2], r[4]))
     with utils.myFile.openFile(outPath, "w") as f:
         for (chrom, start, end, strand, identifier) in rows:
             f.write("\t".join([chrom, str(start), str(end), strand, identifier]) + "\n")
 
-    return (rows, gffIds)
+    return (rows, {tag(x) for x in gffIds})
 
 
 # Reference identifiers (gene trees / orthology groups)
@@ -350,7 +376,8 @@ for sp in sorted(phylTree.listSpecies):
     outPath = arguments["OUT.genesFiles"] % name
 
     (rows, gffIds) = convertSpecies(gffPath, outPath, gene_fname, gffIDAttr,
-                                    arguments["gffIDTranscript"], arguments["gffCoordinates"])
+                                    arguments["gffIDTranscript"], arguments["gffCoordinates"],
+                                    makeSpeciesTag(arguments["speciesNameTag"], name))
     allGffIds.update(gffIds)
 
     # AGORA gene lists require unique identifiers: warn about duplicated ones
