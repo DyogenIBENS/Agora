@@ -115,6 +115,15 @@ def getAttr(attrs, name):
     return None
 
 
+def collectAttrs(features, name):
+    """Return the sorted set of values of attribute 'name' of CDS features.
+
+    features is a list of (start, end, attrs) tuples. This is Python 3.5
+    compatible (no walrus operator)."""
+    return sorted({v for v in (getAttr(a, name) for (_, _, a) in features)
+                   if v is not None})
+
+
 def makeSpeciesTag(mode, token):
     """Return the tag function applied to one identifier by -speciesNameTag.
 
@@ -267,8 +276,7 @@ def convertSpecies(gffPath, outPath, idType, idAttr, idTranscript, coordinates,
             tx = transcripts[txid]
             hasId = True
             if idType == 'CDS':
-                vals = sorted(set(v for (_, _, a) in cds
-                                  if (v := getAttr(a, idAttr)) is not None))
+                vals = collectAttrs(cds, idAttr)
                 gffIds.update(vals)
                 hasId = bool(vals)
             elif idType in TRANSCRIPT_FEATURES:
@@ -289,8 +297,7 @@ def convertSpecies(gffPath, outPath, idType, idAttr, idTranscript, coordinates,
             identifier = getAttr(g['attrs'], idAttr)
         elif idType == 'CDS':
             (_, _, txid) = chooseTranscript(coding, idTranscript)
-            vals = sorted(set(v for (_, _, a) in cdses[txid]
-                              if (v := getAttr(a, idAttr)) is not None))
+            vals = collectAttrs(cdses[txid], idAttr)
             identifier = vals[0] if vals else None
         else:
             (_, _, txid) = chooseTranscript(coding, idTranscript)
