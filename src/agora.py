@@ -93,6 +93,7 @@ workflow.arguments = {
     "gffCoordinates": conffiles.get('gffcoordinates', "shortest"),
     "speciesNameTag": conffiles.get('speciesnametag', "none"),
     "strictIDCheck": conffiles.get('strictidcheck', 'false').strip().lower() in ('1', 'true', 'yes'),
+    "nbThreads": arguments["nbThreads"],
 }
 
 # Ancestral genes lists Section

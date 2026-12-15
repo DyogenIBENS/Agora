@@ -53,6 +53,10 @@
     the conversion still succeeds. With +strictIDCheck, any such identifier
     makes the script exit with an error.
 
+    The conversions of the different species are independent: with -nbThreads
+    (default 1) they run in parallel in several processes, keeping exactly the
+    same output.
+
     Usage:
         src/ALL.gffToGenes.py example/data/Species.nwk \
                 example/data/testdata/GeneTreeForest.test.nhx \
@@ -72,6 +76,7 @@
 """
 
 import collections
+import multiprocessing
 import sys
 
 import utils.myFile
@@ -89,7 +94,8 @@ arguments = utils.myTools.checkArgs(
      ("gffIDTranscript", str, ["longest", "shortest"]),
      ("gffCoordinates", str, ["shortest", "longest", "gene"]),
      ("speciesNameTag", str, ["none", "prefix", "suffix"]),
-     ("strictIDCheck", bool, False)],
+     ("strictIDCheck", bool, False),
+     ("nbThreads", int, 1)],
     __doc__)
 
 # GFF3 reading
@@ -253,7 +259,6 @@ def convertSpecies(gffPath, outPath, idType, idAttr, idTranscript, coordinates,
     tag is the -speciesNameTag function applied to every identifier."""
     with utils.myFile.openFile(gffPath, "r") as f:
         (genes, transcripts, cdses) = parseGff(f)
-
     rows = []
     gffIds = set()           # every value of the requested identifier in the file
 
@@ -362,56 +367,100 @@ def loadReferenceIds():
     return (perSpeciesRef, globalRef)
 
 
+# Species conversion workers (parallelised with -nbThreads>1)
+##############################################################
+# The reference identifier sets are copied into module globals before the pool
+# is created. With the 'fork' start method (the default on UNIX/Linux), the
+# worker processes inherit them directly, so they do not have to be serialised
+# into every job.
+workerRefIds = {}
+workerGlobalRef = set()
+workerOgsMode = False
+
+
+def convertSpeciesTask(job):
+    """Convert one species (a single job of the parallel loop) and return the
+    subset of the results needed by the main process for the per-species
+    report and the total counts: (sp, name, len(rows), duplicate identifiers,
+    number of written identifiers not referenced, identifiers also present in
+    the global reference)."""
+    (sp, name, gffPath, outPath, idType, idAttr, idTranscript, coordinates, tagMode) = job
+    (rows, gffIds) = convertSpecies(gffPath, outPath, idType, idAttr,
+                                    idTranscript, coordinates,
+                                    makeSpeciesTag(tagMode, name))
+    counts = collections.Counter(identifier for (_, _, _, _, identifier) in rows)
+    duplicated = sorted({identifier for (identifier, c) in counts.items() if c > 1})
+    ref = workerGlobalRef if workerOgsMode else workerRefIds.get(sp, set())
+    extrasCount = len(set(identifier for (_, _, _, _, identifier) in rows).difference(ref))
+    return (sp, name, len(rows), duplicated, extrasCount, gffIds & workerGlobalRef)
+
+
 # Main
 #######
 phylTree = utils.myPhylTree.PhylogeneticTree(arguments["speciesTree"])
 (perSpeciesRef, globalRef) = loadReferenceIds()
 ogsMode = len(globalRef) > 0 and len(perSpeciesRef) == 0
 
-allGffIds = set()
-rowsCount = 0
-extraCount = 0
+# Worker context (used both sequentially and by the forked workers)
+workerRefIds = perSpeciesRef
+workerGlobalRef = globalRef
+workerOgsMode = ogsMode
 
 print("Conversion of GFF files into AGORA gene lists and identifier correspondence check")
 print()
 
 (gene_fname, gffIDAttr) = parseIdSelection(arguments["gffIDAttr"])
 
+# One conversion job per species; the species are independent, so with
+# -nbThreads>1 they are converted in parallel in a pool of processes
+jobs = []
 for sp in sorted(phylTree.listSpecies):
     name = phylTree.fileName[sp]
-    gffPath = arguments["IN.gffFiles"] % name
-    outPath = arguments["OUT.genesFiles"] % name
+    jobs.append((sp, name,
+                 arguments["IN.gffFiles"] % name,
+                 arguments["OUT.genesFiles"] % name,
+                 gene_fname, gffIDAttr,
+                 arguments["gffIDTranscript"], arguments["gffCoordinates"],
+                 arguments["speciesNameTag"]))
 
-    (rows, gffIds) = convertSpecies(gffPath, outPath, gene_fname, gffIDAttr,
-                                    arguments["gffIDTranscript"], arguments["gffCoordinates"],
-                                    makeSpeciesTag(arguments["speciesNameTag"], name))
-    allGffIds.update(gffIds)
+nbThreads = max(1, arguments["nbThreads"])
+if nbThreads == 1:
+    results = [convertSpeciesTask(job) for job in jobs]
+else:
+    pool = multiprocessing.Pool(nbThreads)
+    try:
+        # pool.map keeps the input order: the report lines are unchanged
+        results = pool.map(convertSpeciesTask, jobs)
+    finally:
+        pool.close()
+        pool.join()
+
+allGffIds = set()
+rowsCount = 0
+extraCount = 0
+for (sp, name, nRows, duplicated, nExtras, gffIdsRef) in results:
+    allGffIds.update(gffIdsRef)
+    rowsCount += nRows
+    extraCount += nExtras
 
     # AGORA gene lists require unique identifiers: warn about duplicated ones
-    counts = collections.Counter(identifier for (_, _, _, _, identifier) in rows)
-    duplicated = sorted({identifier for (identifier, c) in counts.items() if c > 1})
     if duplicated:
         print("       WARNING: %d output identifier(s) used by several genes "
               "(unique identifiers required): %s"
               % (len(duplicated), ", ".join(duplicated[:10])))
 
     ref = perSpeciesRef.get(sp, set())
-    extras = sorted(set(identifier for (_, _, _, _, identifier) in rows)
-                    .difference(ref if not ogsMode else globalRef))
-    rowsCount += len(rows)
-    extraCount += len(extras)
-
     if ogsMode:
-        print("%-4s %4d genes written" % (name, len(rows)))
+        print("%-4s %4d genes written" % (name, nRows))
     else:
-        missing = sorted(ref.difference(gffIds))
+        missing = sorted(ref.difference(gffIdsRef))
         print("%-4s %4d genes written   reference: %4d in trees, %4d found in the "
-              "GFF, %3d missing" % (name, len(rows), len(ref),
+              "GFF, %3d missing" % (name, nRows, len(ref),
                                     len(ref) - len(missing), len(missing)))
         if missing:
             print("       missing reference identifier(s): %s" % ", ".join(missing[:10]))
-    if extras:
-        print("       (%d identifier(s) written but not referenced by any tree/OG)" % len(extras))
+    if nExtras:
+        print("       (%d identifier(s) written but not referenced by any tree/OG)" % nExtras)
 
 if ogsMode:
     missings = sorted(globalRef.difference(allGffIds))
