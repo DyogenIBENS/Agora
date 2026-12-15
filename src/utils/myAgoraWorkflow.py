@@ -28,6 +28,16 @@ Command = collections.namedtuple("Command", ['args', 'out', 'log'])
 Task = collections.namedtuple("Task", ['dependencies', 'command', 'multithreaded'])
 
 
+def isGffPattern(genes):
+    """True if the gene-list pattern points to GFF files (.gff/.gff3, with an
+    optional .bz2/.gz/.xz compression suffix)."""
+    base = genes
+    for suffix in ('.bz2', '.gz', '.xz'):
+        if base.endswith(suffix):
+            base = base[:len(base) - len(suffix)]
+    return base.endswith('.gff') or base.endswith('.gff3')
+
+
 # Managing the list of programs to launch and their dependencies
 #################################################################
 class TaskList():
@@ -354,7 +364,17 @@ class AgoraWorkflow:
                ("gffCoordinates", str, ["shortest", "longest", "gene"]),
                ("speciesNameTag", str, ["none", "prefix", "suffix"]),
                ("strictIDCheck", bool, False)]
-        arguments = myTools.checkArgs(fixedArgs, optionalArgs, doc)
+        # The argument table is printed here so that the GFF-only options
+        # (gff*, strictIDCheck) can be hidden when the gene-list input is not
+        # made of GFF files
+        arguments = myTools.checkArgs(fixedArgs, optionalArgs, doc, showArgs=False)
+        shownArguments = arguments
+        if not isGffPattern(arguments["genes"]):
+            shownArguments = collections.OrderedDict(
+                (k, v) for (k, v) in arguments.items()
+                if k not in ("gffIDAttr", "gffIDTranscript",
+                             "gffCoordinates", "strictIDCheck"))
+        myTools.printArguments(shownArguments, stream=sys.stderr)
 
         # Path configuration
         files = {}
@@ -393,11 +413,7 @@ class AgoraWorkflow:
         Returns the name of the conversion task, or None if the input is not GFF.
         """
         genes = self.files["genes"]
-        base = genes
-        for suffix in ('.bz2', '.gz', '.xz'):
-            if base.endswith(suffix):
-                base = base[:len(base) - len(suffix)]
-        if not (base.endswith('.gff') or base.endswith('.gff3')):
+        if not isGffPattern(genes):
             return None
 
         # The -gff* options (available through the command-line entry points;
@@ -414,6 +430,7 @@ class AgoraWorkflow:
             "-gffIDTranscript=" + args.get('gffIDTranscript', 'longest'),
             "-gffCoordinates=" + args.get('gffCoordinates', 'shortest'),
             "-speciesNameTag=" + args.get('speciesNameTag', 'none'),
+            "-nbThreads=" + str(args.get('nbThreads', 1)),
         ]
         if args.get('strictIDCheck', False):
             # AGORA convention: boolean flags are enabled with +, disabled with -
